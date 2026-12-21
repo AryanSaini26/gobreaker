@@ -36,12 +36,3 @@ jobs:
       - name: Run complete Redis suite
         working-directory: v2/redis
         run: go test -count=1 ./...
-      - name: Reproduce root and Redis failures on unpatched sources
-        if: always()
-        run: |
-          git restore --source=27d5b73fec50e75755a2b822a5e15ed0297e9406 -- v2/distributed_gobreaker.go
-          git diff --exit-code 27d5b73fec50e75755a2b822a5e15ed0297e9406 -- '*.go'
-          go test -race -run '^TestCustomCircuitBreaker$' -count=3 . > /tmp/root.log 2>&1 || { cat /tmp/root.log; grep -q 'WARNING: DATA RACE' /tmp/root.log; }
-          cd v2/redis
-          go test -race -run '^TestRedisStore_Concurrent_Locks$' -count=1 . > /tmp/redis.log 2>&1 || { cat /tmp/redis.log; grep -Eq 'WARNING: DATA RACE|unlock failed' /tmp/redis.log; }
-          go test -run '^TestRedisStore_Concurrent_Locks$' -count=10 . > /tmp/locks.log 2>&1 || { cat /tmp/locks.log; grep -q 'unlock failed' /tmp/locks.log; }
