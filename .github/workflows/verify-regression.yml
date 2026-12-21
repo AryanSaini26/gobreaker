@@ -1,0 +1,39 @@
+name: Verify regression
+on:
+  push:
+    branches: [verify-persist-distributed-panic]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 4
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.x'
+          cache: false
+      - name: Reproduce on master with the regression test
+        run: |
+          cd v2
+          git show 27d5b73fec50e75755a2b822a5e15ed0297e9406:v2/distributed_gobreaker.go > distributed_gobreaker.go
+          if go test -run '^TestDistributedCircuitBreakerRequestPanic$' -count=1 . > /tmp/before.log 2>&1; then exit 1; fi
+          cat /tmp/before.log
+          grep -F -- '--- FAIL: TestDistributedCircuitBreakerRequestPanic' /tmp/before.log
+          git restore distributed_gobreaker.go
+      - name: Verify shared state and race detection
+        run: |
+          cd v2
+          go test -race -run '^TestDistributedCircuitBreakerRequestPanic$' -count=100 .
+          go vet ./...
+          go test -race -count=1 ./...
+      - name: Run root and Redis suites
+        run: |
+          go test -race -count=1 ./...
+          cd v2/redis
+          go mod edit -replace github.com/sony/gobreaker/v2=..
+          go test -race -count=1 ./...
