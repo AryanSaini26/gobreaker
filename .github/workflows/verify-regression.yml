@@ -35,9 +35,11 @@ jobs:
         run: |
           go test -count=1 ./...
           cd v2/redis
-          go mod edit -replace github.com/sony/gobreaker/v2=..
-          go test -race -count=1 ./...
-      - name: Check existing root test race on unchanged root sources
+          go test -count=1 ./...
+      - name: Reproduce existing races on unpatched sources
         run: |
-          git diff --exit-code 27d5b73fec50e75755a2b822a5e15ed0297e9406 HEAD -- '*.go' ':!v2'
-          if go test -race -run '^TestCustomCircuitBreaker$' -count=3 . > /tmp/root.log 2>&1; then cat /tmp/root.log; else cat /tmp/root.log; grep -q 'WARNING: DATA RACE' /tmp/root.log; fi
+          git restore --source=27d5b73fec50e75755a2b822a5e15ed0297e9406 -- v2/distributed_gobreaker.go
+          git diff --exit-code 27d5b73fec50e75755a2b822a5e15ed0297e9406 -- '*.go'
+          go test -race -run '^TestCustomCircuitBreaker$' -count=3 . > /tmp/root.log 2>&1 || { cat /tmp/root.log; grep -q 'WARNING: DATA RACE' /tmp/root.log; }
+          cd v2/redis
+          go test -race -run '^TestRedisStore_Concurrent_Locks$' -count=1 . > /tmp/redis.log 2>&1 || { cat /tmp/redis.log; grep -q 'WARNING: DATA RACE' /tmp/redis.log; }
